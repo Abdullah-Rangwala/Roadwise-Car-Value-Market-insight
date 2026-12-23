@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run tests
+        run: pytest -q
+
+      # The Kaggle CSV is not committed to the repo, so CI trains on synthetic data. This
+      # only proves the plumbing (train -> container -> API); real results come from your
+      # local run on the real data. Commit data/raw/car_details_v3.csv if you want CI to use it.
+      - name: Train model (so the Docker image has one to serve)
+        run: PYTHONPATH=src ALLOW_SYNTHETIC=1 python -m carprice.train
+
+      - name: Build Docker image
+        run: docker build -t used-car-api .
+
+      - name: Smoke-test the container
+        run: |
+          docker run -d -p 8000:8000 --name api used-car-api
+          for i in $(seq 1 20); do curl -sf localhost:8000/health && break || sleep 2; done
+          curl -sf -X POST localhost:8000/predict -H "Content-Type: application/json" \
+            -d '{"name":"Maruti Swift Dzire VDI","year":2014,"km_driven":60000,"fuel":"Diesel","seller_type":"Individual","transmission":"Manual","owner":1}'
