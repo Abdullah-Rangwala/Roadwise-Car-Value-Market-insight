@@ -3,3 +3,6 @@ primaryColor = "#0F766E"
 
 [browser]
 gatherUsageStats = false
+
+[tool.vercel]
+entrypoint = "src.carprice.api:app"
